@@ -1,174 +1,261 @@
-import { useState } from "react";
-import { LayoutDashboard, Package, ShoppingBag, Users, Settings, TrendingUp, IndianRupee } from "lucide-react";
+import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { MessageSquare, Package, ShieldCheck, ShoppingBag, Users } from "lucide-react";
 import { SiteLayout } from "@/components/layout/SiteLayout";
-import { PRODUCTS } from "@/data/products";
-import { cn } from "@/lib/utils";
+import { authService } from "@/services/authService";
+import { getAdminDashboard } from "@/services/adminService";
+import { formatPrice } from "@/data/products";
 
-const NAV = [
-  { key: "dash", label: "Dashboard", Icon: LayoutDashboard },
-  { key: "orders", label: "Orders", Icon: ShoppingBag },
-  { key: "products", label: "Products", Icon: Package },
-  { key: "customers", label: "Customers", Icon: Users },
-  { key: "settings", label: "Settings", Icon: Settings },
-] as const;
-
-const STATS = [
-  { label: "Revenue (30d)", value: "₹1,28,400", trend: "+12.4%", Icon: IndianRupee },
-  { label: "Orders (30d)", value: "284", trend: "+8.2%", Icon: ShoppingBag },
-  { label: "Customers", value: "1,204", trend: "+4.1%", Icon: Users },
-  { label: "Conversion", value: "3.6%", trend: "+0.4%", Icon: TrendingUp },
-];
-
-const RECENT_ORDERS = [
-  { id: "HE-12048293", customer: "Yusuf R.", total: "₹1,398", status: "Paid" },
-  { id: "HE-12048291", customer: "Amina S.", total: "₹749", status: "Shipped" },
-  { id: "HE-12048289", customer: "Khadija M.", total: "₹2,397", status: "Pending" },
-  { id: "HE-12048285", customer: "Ahmad B.", total: "₹499", status: "Paid" },
-];
+const ADMIN_EMAIL = "thebestofgaming2008@gmail.com";
 
 const Admin = () => {
-  const [tab, setTab] = useState<(typeof NAV)[number]["key"]>("dash");
+  const userQuery = useQuery({
+    queryKey: ["auth", "current-user"],
+    queryFn: authService.getCurrentUser,
+  });
+
+  const dashboardQuery = useQuery({
+    queryKey: ["admin", "dashboard", userQuery.data?.id],
+    queryFn: () => getAdminDashboard(userQuery.data!.id),
+    enabled: Boolean(userQuery.data?.id),
+  });
+
+  useEffect(() => {
+    const { data } = authService.onAuthStateChange(() => {
+      userQuery.refetch();
+      dashboardQuery.refetch();
+    });
+
+    return () => data.subscription.unsubscribe();
+  }, [dashboardQuery, userQuery]);
+
+  const stats = dashboardQuery.data
+    ? [
+        { label: "Active products", value: String(dashboardQuery.data.counts.activeProducts), Icon: Package },
+        { label: "Orders", value: String(dashboardQuery.data.counts.totalOrders), Icon: ShoppingBag },
+        { label: "Customer profiles", value: String(dashboardQuery.data.counts.customerProfiles), Icon: Users },
+        { label: "Open support", value: String(dashboardQuery.data.counts.openSupport), Icon: MessageSquare },
+      ]
+    : [];
 
   return (
     <SiteLayout>
-      <div className="mx-auto max-w-[1440px] px-4 md:px-8 py-8 md:py-12">
-        <div className="flex items-end justify-between mb-6 md:mb-8">
+      <div className="mx-auto max-w-[1440px] px-4 py-8 md:px-8 md:py-12">
+        <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
-            <h1 className="text-foreground italic font-bold tracking-tight text-2xl md:text-4xl">Admin</h1>
-            <p className="text-foreground/60 text-sm mt-1">Hurayrah Essentials control room</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-accent">Admin workspace</p>
+            <h1 className="mt-2 text-3xl tracking-tight text-foreground md:text-5xl">Control room</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Products, orders, customer profiles, and support queue pulled from the live Supabase project.
+            </p>
           </div>
-          <span className="inline-flex items-center gap-2 rounded-full bg-brand/10 text-brand px-3 py-1 text-xs font-semibold">
-            <span className="h-2 w-2 rounded-full bg-brand" />
-            All systems operational
-          </span>
+
+          {dashboardQuery.data && (
+            <span className="inline-flex items-center gap-2 self-start rounded-full bg-brand px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-brand-foreground">
+              <ShieldCheck className="h-4 w-4" />
+              {dashboardQuery.data.role.replace("_", " ")}
+            </span>
+          )}
         </div>
 
-        <div className="grid md:grid-cols-[220px_1fr] gap-6">
-          <aside className="rounded-2xl border border-border bg-background p-2 h-fit">
-            {NAV.map(({ key, label, Icon }) => (
-              <button
-                key={key}
-                onClick={() => setTab(key)}
-                className={cn(
-                  "w-full text-left px-3 py-2.5 rounded-md text-sm font-medium flex items-center gap-2 transition-colors",
-                  tab === key ? "bg-brand text-brand-foreground" : "text-foreground/75 hover:bg-foreground/5",
-                )}
-              >
-                <Icon className="h-4 w-4" /> {label}
-              </button>
-            ))}
-          </aside>
-
+        {userQuery.isLoading ? (
+          <div className="h-96 animate-pulse rounded-2xl bg-muted" />
+        ) : !userQuery.data ? (
+          <AccessCard
+            title="Admin sign-in required"
+            description={`Use ${ADMIN_EMAIL} to access the protected workspace once the role is attached to that user in Supabase.`}
+            actionHref="/login"
+            actionLabel="Go to sign in"
+          />
+        ) : dashboardQuery.isLoading ? (
+          <div className="h-96 animate-pulse rounded-2xl bg-muted" />
+        ) : !dashboardQuery.data ? (
+          <AccessCard
+            title="Admin role not detected"
+            description={`This view is restricted to admin and super admin roles. The intended admin account is ${ADMIN_EMAIL}.`}
+            actionHref="/account"
+            actionLabel="Back to account"
+          />
+        ) : (
           <div className="space-y-6">
-            {tab === "dash" && (
-              <>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-                  {STATS.map((s) => (
-                    <div key={s.label} className="rounded-2xl border border-border bg-background p-4 md:p-5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-foreground/55">{s.label}</span>
-                        <s.Icon className="h-4 w-4 text-brand" />
-                      </div>
-                      <p className="mt-2 text-xl md:text-2xl font-semibold text-foreground">{s.value}</p>
-                      <p className="text-xs text-brand mt-1 font-medium">{s.trend}</p>
-                    </div>
-                  ))}
-                </div>
-                <Section title="Recent orders">
-                  <OrdersTable rows={RECENT_ORDERS} />
-                </Section>
-              </>
-            )}
-            {tab === "orders" && (
-              <Section title="All orders">
-                <OrdersTable rows={RECENT_ORDERS} />
-              </Section>
-            )}
-            {tab === "products" && (
-              <Section
-                title="Products"
-                action={<button className="rounded-md bg-brand text-brand-foreground text-sm font-semibold px-4 py-2 hover:opacity-95">+ Add product</button>}
-              >
-                <div className="overflow-x-auto -mx-2">
-                  <table className="w-full text-sm">
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              {stats.map(({ label, value, Icon }) => (
+                <section key={label} className="surface-card rounded-2xl border border-border p-5">
+                  <div className="flex items-center justify-between gap-4">
+                    <p className="text-sm font-medium text-muted-foreground">{label}</p>
+                    <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-gold-soft text-brand">
+                      <Icon className="h-5 w-5" />
+                    </span>
+                  </div>
+                  <p className="mt-4 text-4xl font-semibold tracking-tight text-foreground">{value}</p>
+                </section>
+              ))}
+            </div>
+
+            <div className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
+              <SectionCard title="Recent orders">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[640px] text-sm">
                     <thead>
-                      <tr className="text-left text-foreground/55 border-b border-border">
-                        <th className="font-medium py-2 px-2">Product</th>
-                        <th className="font-medium py-2 px-2">Category</th>
-                        <th className="font-medium py-2 px-2">Price</th>
-                        <th className="font-medium py-2 px-2">Stock</th>
+                      <tr className="border-b border-border text-left text-muted-foreground">
+                        <th className="py-3 pr-4 font-medium">Order</th>
+                        <th className="py-3 pr-4 font-medium">Customer</th>
+                        <th className="py-3 pr-4 font-medium">Status</th>
+                        <th className="py-3 pr-4 font-medium">Payment</th>
+                        <th className="py-3 font-medium">Total</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {PRODUCTS.slice(0, 10).map((p) => (
-                        <tr key={p.id} className="border-b border-border last:border-0">
-                          <td className="py-3 px-2 font-medium">{p.title}</td>
-                          <td className="py-3 px-2 capitalize text-foreground/70">{p.category}</td>
-                          <td className="py-3 px-2">₹{p.price.toLocaleString()}</td>
-                          <td className="py-3 px-2 text-foreground/70">In stock</td>
+                      {dashboardQuery.data.recentOrders.map((order) => (
+                        <tr key={order.id} className="border-b border-border last:border-0">
+                          <td className="py-4 pr-4 font-medium text-foreground">{order.orderNumber}</td>
+                          <td className="py-4 pr-4 text-muted-foreground">{order.customer}</td>
+                          <td className="py-4 pr-4">
+                            <span className="rounded-full bg-brand/10 px-2.5 py-1 text-xs font-semibold capitalize text-brand">
+                              {order.status}
+                            </span>
+                          </td>
+                          <td className="py-4 pr-4 capitalize text-muted-foreground">{order.paymentStatus}</td>
+                          <td className="py-4 font-medium text-foreground">{formatPrice(order.total, order.currency)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              </Section>
-            )}
-            {tab === "customers" && (
-              <Section title="Customers">
-                <p className="text-sm text-foreground/65">1,204 customers · UI placeholder.</p>
-              </Section>
-            )}
-            {tab === "settings" && (
-              <Section title="Store settings">
-                <p className="text-sm text-foreground/65">General, payments and shipping settings live here.</p>
-              </Section>
-            )}
+              </SectionCard>
+
+              <SectionCard title="Support queue">
+                <div className="space-y-3">
+                  {dashboardQuery.data.supportQueue.length ? (
+                    dashboardQuery.data.supportQueue.map((ticket) => (
+                      <div key={ticket.id} className="rounded-2xl border border-border bg-background p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="font-medium text-foreground">{ticket.subject || "Support enquiry"}</p>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                              {ticket.name} · {ticket.email}
+                            </p>
+                          </div>
+                          <span className="rounded-full bg-accent px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-accent-foreground">
+                            {ticket.status}
+                          </span>
+                        </div>
+                        <p className="mt-3 text-xs text-muted-foreground">
+                          {ticket.createdAt
+                            ? new Date(ticket.createdAt).toLocaleDateString("en-IN", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                              })
+                            : "—"}
+                        </p>
+                      </div>
+                    ))
+                  ) : (
+                    <EmptyState text="Support inbox is clear." />
+                  )}
+                </div>
+              </SectionCard>
+            </div>
+
+            <div className="grid gap-6 xl:grid-cols-[1fr_0.9fr]">
+              <SectionCard title="Product watchlist">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-left text-muted-foreground">
+                        <th className="py-3 pr-4 font-medium">Product</th>
+                        <th className="py-3 pr-4 font-medium">Category</th>
+                        <th className="py-3 pr-4 font-medium">Price</th>
+                        <th className="py-3 font-medium">Stock</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {dashboardQuery.data.recentProducts.map((product) => (
+                        <tr key={product.id} className="border-b border-border last:border-0">
+                          <td className="py-4 pr-4">
+                            <div>
+                              <p className="font-medium text-foreground">{product.name}</p>
+                              <p className="text-xs text-muted-foreground">{product.isActive ? "Visible" : "Hidden"}</p>
+                            </div>
+                          </td>
+                          <td className="py-4 pr-4 text-muted-foreground">{product.category || "Unsorted"}</td>
+                          <td className="py-4 pr-4 font-medium text-foreground">{formatPrice(product.priceInr, "INR")}</td>
+                          <td className="py-4 text-muted-foreground">{product.stockQuantity}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </SectionCard>
+
+              <SectionCard title="Operational note">
+                <div className="rounded-2xl border border-brand/15 bg-brand/5 p-5">
+                  <p className="text-sm leading-6 text-foreground">
+                    The live admin now reads from products, orders, profiles, and support messages. Security hardening is being applied separately to
+                    remove unsafe public read policies while keeping storefront product and category browsing public.
+                  </p>
+                  <div className="mt-5 flex flex-wrap gap-3">
+                    <Link
+                      to="/shop"
+                      className="inline-flex items-center justify-center rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-brand-foreground"
+                    >
+                      Review storefront
+                    </Link>
+                    <Link
+                      to="/account"
+                      className="inline-flex items-center justify-center rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-foreground"
+                    >
+                      Open customer account
+                    </Link>
+                  </div>
+                </div>
+              </SectionCard>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </SiteLayout>
   );
 };
 
-function Section({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
+function AccessCard({
+  title,
+  description,
+  actionHref,
+  actionLabel,
+}: {
+  title: string;
+  description: string;
+  actionHref: string;
+  actionLabel: string;
+}) {
   return (
-    <section className="rounded-2xl border border-border bg-background p-5 md:p-6">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="font-semibold text-foreground text-base md:text-lg">{title}</h2>
-        {action}
-      </div>
-      {children}
+    <section className="surface-card rounded-2xl border border-border p-8 text-center">
+      <h2 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h2>
+      <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-muted-foreground">{description}</p>
+      <Link
+        to={actionHref}
+        className="mt-6 inline-flex items-center justify-center rounded-xl bg-brand px-5 py-3 text-sm font-semibold text-brand-foreground"
+      >
+        {actionLabel}
+      </Link>
     </section>
   );
 }
 
-function OrdersTable({ rows }: { rows: { id: string; customer: string; total: string; status: string }[] }) {
+function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="overflow-x-auto -mx-2">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-left text-foreground/55 border-b border-border">
-            <th className="font-medium py-2 px-2">Order</th>
-            <th className="font-medium py-2 px-2">Customer</th>
-            <th className="font-medium py-2 px-2">Total</th>
-            <th className="font-medium py-2 px-2">Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id} className="border-b border-border last:border-0">
-              <td className="py-3 px-2 font-mono">{r.id}</td>
-              <td className="py-3 px-2">{r.customer}</td>
-              <td className="py-3 px-2 font-medium">{r.total}</td>
-              <td className="py-3 px-2">
-                <span className="inline-block rounded-full bg-brand/10 text-brand px-2.5 py-0.5 text-xs font-medium">{r.status}</span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <section className="surface-card rounded-2xl border border-border p-5 md:p-6">
+      <h2 className="text-xl font-semibold tracking-tight text-foreground">{title}</h2>
+      <div className="mt-4">{children}</div>
+    </section>
   );
+}
+
+function EmptyState({ text }: { text: string }) {
+  return <p className="rounded-2xl border border-dashed border-border bg-muted px-4 py-8 text-center text-sm text-muted-foreground">{text}</p>;
 }
 
 export default Admin;

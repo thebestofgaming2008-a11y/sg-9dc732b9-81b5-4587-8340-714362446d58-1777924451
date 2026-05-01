@@ -1,10 +1,17 @@
 import { supabase } from "@/integrations/supabase/client";
-import type { User, Session } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import type { Session, User } from "@supabase/supabase-js";
+
+type UserRole = Database["public"]["Enums"]["user_role"];
+type AuthMetadata = User["user_metadata"];
+
+export const ADMIN_ROLES: UserRole[] = ["admin", "super_admin"];
 
 export interface AuthUser {
   id: string;
   email: string;
-  user_metadata?: any;
+  role: UserRole | null;
+  user_metadata?: AuthMetadata;
   created_at?: string;
 }
 
@@ -13,76 +20,100 @@ export interface AuthError {
   code?: string;
 }
 
-// Dynamic URL Helper
-const getURL = () => {
-  let url = process?.env?.NEXT_PUBLIC_VERCEL_URL ?? 
-           process?.env?.NEXT_PUBLIC_SITE_URL ?? 
-           'http://localhost:3000'
-  
-  // Handle undefined or null url
-  if (!url) {
-    url = 'http://localhost:3000';
+function formatUrl(url: string) {
+  const withProtocol = url.startsWith("http") ? url : `https://${url}`;
+  return withProtocol.endsWith("/") ? withProtocol : `${withProtocol}/`;
+}
+
+function getURL() {
+  if (typeof window !== "undefined") {
+    return formatUrl(window.location.origin);
   }
-  
-  // Ensure url has protocol
-  url = url.startsWith('http') ? url : `https://${url}`
-  
-  // Ensure url ends with slash
-  url = url.endsWith('/') ? url : `${url}/`
-  
-  return url
+
+  return formatUrl(import.meta.env.VITE_SITE_URL || "http://localhost:8080");
+}
+
+async function getRoleForUser(userId: string): Promise<UserRole | null> {
+  const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", userId);
+
+  console.log("getRoleForUser", { userId, data, error });
+
+  if (error) return null;
+
+  const roles = (data ?? []).map((entry) => entry.role);
+  if (roles.includes("super_admin")) return "super_admin";
+  if (roles.includes("admin")) return "admin";
+  if (roles.includes("customer")) return "customer";
+  return null;
+}
+
+function mapAuthUser(user: User, role: UserRole | null): AuthUser {
+  return {
+    id: user.id,
+    email: user.email || "",
+    role,
+    user_metadata: user.user_metadata,
+    created_at: user.created_at,
+  };
 }
 
 export const authService = {
-  // Get current user
   async getCurrentUser(): Promise<AuthUser | null> {
-    const { data: { user } } = await supabase.auth.getUser();
-    return user ? {
-      id: user.id,
-      email: user.email || "",
-      user_metadata: user.user_metadata,
-      created_at: user.created_at
-    } : null;
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) return null;
+
+    const role = await getRoleForUser(user.id);
+    return mapAuthUser(user, role);
   },
 
-  // Get current session
   async getCurrentSession(): Promise<Session | null> {
-    const { data: { session } } = await supabase.auth.getSession();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+
     return session;
   },
 
-  // Sign up with email and password
+  async getCurrentRole(): Promise<UserRole | null> {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) return null;
+    return getRoleForUser(user.id);
+  },
+
   async signUp(email: string, password: string): Promise<{ user: AuthUser | null; error: AuthError | null }> {
     try {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
-          emailRedirectTo: `${getURL()}auth/confirm-email`
-        }
+          emailRedirectTo: `${getURL()}auth/confirm-email`,
+        },
       });
 
       if (error) {
         return { user: null, error: { message: error.message, code: error.status?.toString() } };
       }
 
-      const authUser = data.user ? {
-        id: data.user.id,
-        email: data.user.email || "",
-        user_metadata: data.user.user_metadata,
-        created_at: data.user.created_at
-      } : null;
+      if (!data.user) {
+        return { user: null, error: null };
+      }
 
-      return { user: authUser, error: null };
-    } catch (error) {
-      return { 
-        user: null, 
-        error: { message: "An unexpected error occurred during sign up" } 
+      const role = await getRoleForUser(data.user.id);
+      return { user: mapAuthUser(data.user, role), error: null };
+    } catch {
+      return {
+        user: null,
+        error: { message: "An unexpected error occurred during sign up" },
       };
     }
   },
 
-  // Sign in with email and password
   async signIn(email: string, password: string): Promise<{ user: AuthUser | null; error: AuthError | null }> {
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -94,40 +125,36 @@ export const authService = {
         return { user: null, error: { message: error.message, code: error.status?.toString() } };
       }
 
-      const authUser = data.user ? {
-        id: data.user.id,
-        email: data.user.email || "",
-        user_metadata: data.user.user_metadata,
-        created_at: data.user.created_at
-      } : null;
+      if (!data.user) {
+        return { user: null, error: null };
+      }
 
-      return { user: authUser, error: null };
-    } catch (error) {
-      return { 
-        user: null, 
-        error: { message: "An unexpected error occurred during sign in" } 
+      const role = await getRoleForUser(data.user.id);
+      return { user: mapAuthUser(data.user, role), error: null };
+    } catch {
+      return {
+        user: null,
+        error: { message: "An unexpected error occurred during sign in" },
       };
     }
   },
 
-  // Sign out
   async signOut(): Promise<{ error: AuthError | null }> {
     try {
       const { error } = await supabase.auth.signOut();
-      
+
       if (error) {
         return { error: { message: error.message } };
       }
 
       return { error: null };
-    } catch (error) {
-      return { 
-        error: { message: "An unexpected error occurred during sign out" } 
+    } catch {
+      return {
+        error: { message: "An unexpected error occurred during sign out" },
       };
     }
   },
 
-  // Reset password
   async resetPassword(email: string): Promise<{ error: AuthError | null }> {
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -139,43 +166,42 @@ export const authService = {
       }
 
       return { error: null };
-    } catch (error) {
-      return { 
-        error: { message: "An unexpected error occurred during password reset" } 
+    } catch {
+      return {
+        error: { message: "An unexpected error occurred during password reset" },
       };
     }
   },
 
-  // Confirm email (REQUIRED)
-  async confirmEmail(token: string, type: 'signup' | 'recovery' | 'email_change' = 'signup'): Promise<{ user: AuthUser | null; error: AuthError | null }> {
+  async confirmEmail(
+    token: string,
+    type: "signup" | "recovery" | "email_change" = "signup",
+  ): Promise<{ user: AuthUser | null; error: AuthError | null }> {
     try {
       const { data, error } = await supabase.auth.verifyOtp({
         token_hash: token,
-        type: type
+        type,
       });
 
       if (error) {
         return { user: null, error: { message: error.message, code: error.status?.toString() } };
       }
 
-      const authUser = data.user ? {
-        id: data.user.id,
-        email: data.user.email || "",
-        user_metadata: data.user.user_metadata,
-        created_at: data.user.created_at
-      } : null;
+      if (!data.user) {
+        return { user: null, error: null };
+      }
 
-      return { user: authUser, error: null };
-    } catch (error) {
-      return { 
-        user: null, 
-        error: { message: "An unexpected error occurred during email confirmation" } 
+      const role = await getRoleForUser(data.user.id);
+      return { user: mapAuthUser(data.user, role), error: null };
+    } catch {
+      return {
+        user: null,
+        error: { message: "An unexpected error occurred during email confirmation" },
       };
     }
   },
 
-  // Listen to auth state changes
   onAuthStateChange(callback: (event: string, session: Session | null) => void) {
     return supabase.auth.onAuthStateChange(callback);
-  }
+  },
 };
