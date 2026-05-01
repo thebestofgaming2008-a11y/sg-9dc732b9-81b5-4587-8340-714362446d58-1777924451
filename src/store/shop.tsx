@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { type Product, PRODUCTS } from "@/data/products";
+import { useCatalogProducts } from "@/hooks/useCatalog";
 import { toast } from "@/hooks/use-toast";
-import { PRODUCTS, type Product } from "@/data/products";
 
 export interface CartItem {
   productId: string;
@@ -26,9 +27,9 @@ const ShopContext = createContext<ShopState | null>(null);
 const KEY_CART = "he_cart_v1";
 const KEY_WISH = "he_wishlist_v1";
 
-function load<T>(k: string, fallback: T): T {
+function load<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(k);
+    const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;
@@ -36,46 +37,57 @@ function load<T>(k: string, fallback: T): T {
 }
 
 export function ShopProvider({ children }: { children: React.ReactNode }) {
+  const { data: liveProducts = [] } = useCatalogProducts();
+  const productSource = liveProducts.length ? liveProducts : PRODUCTS;
+
   const [cart, setCart] = useState<CartItem[]>(() => load<CartItem[]>(KEY_CART, []));
   const [wishlist, setWishlist] = useState<string[]>(() => load<string[]>(KEY_WISH, []));
 
   useEffect(() => {
     localStorage.setItem(KEY_CART, JSON.stringify(cart));
   }, [cart]);
+
   useEffect(() => {
     localStorage.setItem(KEY_WISH, JSON.stringify(wishlist));
   }, [wishlist]);
 
-  const addToCart = useCallback((id: string, qty = 1) => {
-    setCart((prev) => {
-      const found = prev.find((c) => c.productId === id);
-      if (found) return prev.map((c) => (c.productId === id ? { ...c, qty: c.qty + qty } : c));
-      return [...prev, { productId: id, qty }];
-    });
-    const p = PRODUCTS.find((x) => x.id === id);
-    toast({ title: "Added to cart", description: p?.title ?? "Item added" });
-  }, []);
+  const productMap = useMemo(() => new Map(productSource.map((product) => [product.id, product])), [productSource]);
+
+  const addToCart = useCallback(
+    (id: string, qty = 1) => {
+      setCart((previous) => {
+        const found = previous.find((item) => item.productId === id);
+        if (found) return previous.map((item) => (item.productId === id ? { ...item, qty: item.qty + qty } : item));
+        return [...previous, { productId: id, qty }];
+      });
+
+      const product = productMap.get(id);
+      toast({ title: "Added to cart", description: product?.title ?? "Item added" });
+    },
+    [productMap],
+  );
 
   const removeFromCart = useCallback((id: string) => {
-    setCart((prev) => prev.filter((c) => c.productId !== id));
+    setCart((previous) => previous.filter((item) => item.productId !== id));
   }, []);
 
   const updateQty = useCallback((id: string, qty: number) => {
-    setCart((prev) =>
-      qty <= 0 ? prev.filter((c) => c.productId !== id) : prev.map((c) => (c.productId === id ? { ...c, qty } : c)),
+    setCart((previous) =>
+      qty <= 0 ? previous.filter((item) => item.productId !== id) : previous.map((item) => (item.productId === id ? { ...item, qty } : item)),
     );
   }, []);
 
   const clearCart = useCallback(() => setCart([]), []);
 
   const toggleWishlist = useCallback((id: string) => {
-    setWishlist((prev) => {
-      if (prev.includes(id)) {
+    setWishlist((previous) => {
+      if (previous.includes(id)) {
         toast({ title: "Removed from wishlist" });
-        return prev.filter((x) => x !== id);
+        return previous.filter((value) => value !== id);
       }
+
       toast({ title: "Saved to wishlist" });
-      return [...prev, id];
+      return [...previous, id];
     });
   }, []);
 
@@ -84,19 +96,16 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const cartLines = useMemo(
     () =>
       cart
-        .map((c) => {
-          const product = PRODUCTS.find((p) => p.id === c.productId);
-          return product ? { product, qty: c.qty } : null;
+        .map((item) => {
+          const product = productMap.get(item.productId);
+          return product ? { product, qty: item.qty } : null;
         })
-        .filter((x): x is { product: Product; qty: number } => x !== null),
-    [cart],
+        .filter((line): line is { product: Product; qty: number } => line !== null),
+    [cart, productMap],
   );
 
-  const cartCount = useMemo(() => cart.reduce((s, c) => s + c.qty, 0), [cart]);
-  const cartSubtotal = useMemo(
-    () => cartLines.reduce((s, l) => s + l.product.price * l.qty, 0),
-    [cartLines],
-  );
+  const cartCount = useMemo(() => cart.reduce((sum, item) => sum + item.qty, 0), [cart]);
+  const cartSubtotal = useMemo(() => cartLines.reduce((sum, line) => sum + line.product.price * line.qty, 0), [cartLines]);
 
   const value: ShopState = {
     cart,
@@ -116,7 +125,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
 }
 
 export function useShop() {
-  const ctx = useContext(ShopContext);
-  if (!ctx) throw new Error("useShop must be used within ShopProvider");
-  return ctx;
+  const context = useContext(ShopContext);
+  if (!context) throw new Error("useShop must be used within ShopProvider");
+  return context;
 }
