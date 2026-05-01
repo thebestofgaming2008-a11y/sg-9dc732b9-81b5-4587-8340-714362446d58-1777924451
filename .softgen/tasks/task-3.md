@@ -1,12 +1,12 @@
 ---
 title: Customer account workspace
-status: todo
+status: in_progress
 priority: high
 type: feature
 tags:
   - account
+  - profile
   - orders
-  - profiles
   - addresses
 created_by: agent
 created_at: 2026-05-01T21:16:21Z

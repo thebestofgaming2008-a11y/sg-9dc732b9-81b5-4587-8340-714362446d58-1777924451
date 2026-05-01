@@ -1,13 +1,13 @@
 ---
 title: Admin operations workspace
-status: todo
+status: in_progress
 priority: high
 type: feature
 tags:
   - admin
+  - dashboard
   - products
   - orders
-  - storage
 created_by: agent
 created_at: 2026-05-01T21:16:21Z
 position: 4

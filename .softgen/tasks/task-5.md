@@ -1,13 +1,13 @@
 ---
 title: Supabase security and cleanup audit
-status: todo
+status: in_progress
 priority: urgent
 type: chore
 tags:
   - supabase
   - security
-  - cleanup
   - storage
+  - audit
 created_by: agent
 created_at: 2026-05-01T21:16:21Z
 position: 5
