@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { type Product, PRODUCTS } from "@/data/products";
+import { type Product } from "@/data/products";
 import { useCatalogProducts } from "@/hooks/useCatalog";
 import { toast } from "@/hooks/use-toast";
 
@@ -38,7 +38,6 @@ function load<T>(key: string, fallback: T): T {
 
 export function ShopProvider({ children }: { children: React.ReactNode }) {
   const { data: liveProducts = [] } = useCatalogProducts();
-  const productSource = liveProducts.length ? liveProducts : PRODUCTS;
 
   const [cart, setCart] = useState<CartItem[]>(() => load<CartItem[]>(KEY_CART, []));
   const [wishlist, setWishlist] = useState<string[]>(() => load<string[]>(KEY_WISH, []));
@@ -51,13 +50,16 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem(KEY_WISH, JSON.stringify(wishlist));
   }, [wishlist]);
 
-  const productMap = useMemo(() => new Map(productSource.map((product) => [product.id, product])), [productSource]);
+  const productMap = useMemo(() => new Map(liveProducts.map((product) => [product.id, product])), [liveProducts]);
 
   const addToCart = useCallback(
     (id: string, qty = 1) => {
       setCart((previous) => {
         const found = previous.find((item) => item.productId === id);
-        if (found) return previous.map((item) => (item.productId === id ? { ...item, qty: item.qty + qty } : item));
+        if (found) {
+          return previous.map((item) => (item.productId === id ? { ...item, qty: item.qty + qty } : item));
+        }
+
         return [...previous, { productId: id, qty }];
       });
 
@@ -73,7 +75,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
 
   const updateQty = useCallback((id: string, qty: number) => {
     setCart((previous) =>
-      qty <= 0 ? previous.filter((item) => item.productId !== id) : previous.map((item) => (item.productId === id ? { ...item, qty } : item)),
+      qty <= 0
+        ? previous.filter((item) => item.productId !== id)
+        : previous.map((item) => (item.productId === id ? { ...item, qty } : item)),
     );
   }, []);
 
