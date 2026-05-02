@@ -3,33 +3,35 @@ import { useParams, Navigate, Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { SiteLayout } from "@/components/layout/SiteLayout";
 import { ProductCard } from "@/components/shop/ProductCard";
-import { CATEGORIES, type CategoryKey } from "@/data/products";
+import { CATEGORIES } from "@/data/products";
 import { listByCategory, type Product } from "@/services/productService";
-
-const VALID: CategoryKey[] = ["books", "clothes", "essentials"];
 
 const Category = () => {
   const { key } = useParams<{ key: string }>();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const isValid = !!key && (VALID as string[]).includes(key);
 
   useEffect(() => {
-    if (!isValid || !key) return;
+    if (!key) return;
     let cancelled = false;
     setLoading(true);
     listByCategory(key).then((data) => {
-      if (cancelled) return;
-      setProducts(data);
-      setLoading(false);
+      if (!cancelled) {
+        setProducts(data);
+        setLoading(false);
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [key, isValid]);
+  }, [key]);
 
-  if (!isValid) return <Navigate to="/shop" replace />;
-  const meta = CATEGORIES.find((c) => c.key === (key as CategoryKey))!;
+  if (!key) return <Navigate to="/shop" replace />;
+  const meta = CATEGORIES.find((c) => c.key === key) ?? {
+    key,
+    label: key.charAt(0).toUpperCase() + key.slice(1),
+    blurb: "Curated for you.",
+  };
 
   return (
     <SiteLayout>

@@ -1,10 +1,10 @@
-import { ChevronDown, Heart, LogOut, Menu, Search, ShoppingBag, User, X } from "lucide-react";
+import { ChevronDown, Heart, LayoutDashboard, LogOut, Menu, Search, ShoppingBag, User, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import logo from "@/assets/logo-header.png";
 import { useShop } from "@/store/shop";
 import { useAuth } from "@/contexts/AuthContext";
-import { SUBJECTS } from "@/data/products";
+import { BOOK_SUBJECTS } from "@/data/products";
 import { cn } from "@/lib/utils";
 
 const ICON_BUTTON =
@@ -20,7 +20,7 @@ export function SiteHeader() {
   const [query, setQuery] = useState("");
   const navigate = useNavigate();
   const { cartCount, wishlist } = useShop();
-  const { user, signOut } = useAuth();
+  const { user, isAdmin, signOut } = useAuth();
   const booksRef = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
@@ -70,7 +70,6 @@ export function SiteHeader() {
 
   return (
     <>
-      {/* Top notice bar */}
       <div className="bg-brand text-brand-foreground relative z-30">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 sm:px-4 py-2 text-[11px] sm:text-xs md:text-sm">
           <span className="hidden sm:block w-[80px]" aria-hidden />
@@ -90,7 +89,6 @@ export function SiteHeader() {
       </div>
 
       <header className="relative z-20 bg-hero border-b border-foreground/[0.12]">
-        {/* Logo + actions */}
         <div className="mx-auto max-w-[1440px] grid grid-cols-[auto_1fr_auto] items-center gap-2 sm:gap-4 px-3 sm:px-4 py-2.5 sm:py-3 md:px-8 md:py-4">
           <button
             type="button"
@@ -114,6 +112,16 @@ export function SiteHeader() {
           </Link>
 
           <div className="flex items-center gap-0.5 sm:gap-1">
+            {isAdmin && (
+              <Link
+                to="/admin"
+                aria-label="Admin dashboard"
+                className={cn(ICON_BUTTON, "text-brand")}
+                title="Admin dashboard"
+              >
+                <LayoutDashboard className="h-5 w-5" />
+              </Link>
+            )}
             <Link to="/wishlist" aria-label={`Wishlist (${wishlist.length} items)`} className={ICON_BUTTON}>
               <Heart className="h-5 w-5" />
               {wishlist.length > 0 && <span className={BADGE}>{wishlist.length}</span>}
@@ -132,7 +140,6 @@ export function SiteHeader() {
           </div>
         </div>
 
-        {/* Search */}
         <form
           onSubmit={submitSearch}
           className="mx-auto max-w-[1440px] px-3 sm:px-4 md:px-8 pb-2.5 sm:pb-3 md:pb-4"
@@ -143,7 +150,7 @@ export function SiteHeader() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search books, essentials, gifts…"
+              placeholder="Search by title, author, ISBN, publisher…"
               className="bg-transparent flex-1 min-w-0 text-sm md:text-base outline-none placeholder:text-muted-foreground"
               aria-label="Search products"
             />
@@ -160,7 +167,6 @@ export function SiteHeader() {
           </label>
         </form>
 
-        {/* Nav */}
         <nav className="mx-auto max-w-[1440px] px-3 sm:px-4 md:px-8">
           <ul className="flex md:justify-center items-center gap-5 sm:gap-7 md:gap-10 overflow-x-auto no-scrollbar -mx-1 px-1">
             <li className="shrink-0">
@@ -199,14 +205,14 @@ export function SiteHeader() {
                     <p className="px-4 pt-1 pb-1 text-[10px] uppercase tracking-wider text-foreground/50">
                       Subjects
                     </p>
-                    {SUBJECTS.map((s) => (
+                    {BOOK_SUBJECTS.map((s) => (
                       <Link
-                        key={s}
-                        to={`/shop?category=books&subject=${encodeURIComponent(s)}`}
+                        key={s.key}
+                        to={`/category/${s.key}`}
                         onClick={() => setBooksOpen(false)}
                         className="block px-4 py-1.5 text-sm text-foreground/80 hover:bg-hero/60 hover:text-brand transition-colors"
                       >
-                        {s}
+                        {s.label}
                       </Link>
                     ))}
                   </div>
@@ -215,13 +221,13 @@ export function SiteHeader() {
             </li>
 
             <li className="shrink-0">
-              <NavLink to="/category/clothes" className={navLinkClass}>
-                Clothes
+              <NavLink to="/category/clothing" className={navLinkClass}>
+                Clothing
               </NavLink>
             </li>
             <li className="shrink-0">
-              <NavLink to="/category/essentials" className={navLinkClass}>
-                Essentials
+              <NavLink to="/category/children" className={navLinkClass}>
+                Children
               </NavLink>
             </li>
             <li className="shrink-0">
@@ -238,7 +244,6 @@ export function SiteHeader() {
         </nav>
       </header>
 
-      {/* Mobile drawer */}
       {menuOpen && (
         <div
           className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-sm"
@@ -268,6 +273,17 @@ export function SiteHeader() {
             )}
 
             <nav className="flex flex-col">
+              {isAdmin && (
+                <Link
+                  to="/admin"
+                  onClick={() => setMenuOpen(false)}
+                  className="py-3 border-b border-border text-base font-semibold text-brand hover:underline inline-flex items-center gap-2"
+                >
+                  <LayoutDashboard className="h-4 w-4" />
+                  Admin dashboard
+                </Link>
+              )}
+
               <Link
                 to="/shop"
                 onClick={() => setMenuOpen(false)}
@@ -296,32 +312,32 @@ export function SiteHeader() {
                   >
                     All books
                   </Link>
-                  {SUBJECTS.map((s) => (
+                  {BOOK_SUBJECTS.map((s) => (
                     <Link
-                      key={s}
-                      to={`/shop?category=books&subject=${encodeURIComponent(s)}`}
+                      key={s.key}
+                      to={`/category/${s.key}`}
                       onClick={() => setMenuOpen(false)}
                       className="py-2 pl-6 text-sm text-foreground/75 hover:text-brand"
                     >
-                      {s}
+                      {s.label}
                     </Link>
                   ))}
                 </div>
               )}
 
               <Link
-                to="/category/clothes"
+                to="/category/clothing"
                 onClick={() => setMenuOpen(false)}
                 className="py-3 border-b border-border text-base text-foreground hover:text-brand"
               >
-                Clothes
+                Clothing
               </Link>
               <Link
-                to="/category/essentials"
+                to="/category/children"
                 onClick={() => setMenuOpen(false)}
                 className="py-3 border-b border-border text-base text-foreground hover:text-brand"
               >
-                Essentials
+                Children
               </Link>
               <Link
                 to="/track"
