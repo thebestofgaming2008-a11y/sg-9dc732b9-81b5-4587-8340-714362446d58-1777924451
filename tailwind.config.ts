@@ -1,5 +1,4 @@
 import type { Config } from "tailwindcss";
-import tailwindcssAnimate from "tailwindcss-animate";
 
 export default {
   darkMode: ["class"],
@@ -8,7 +7,7 @@ export default {
   theme: {
     container: {
       center: true,
-      padding: "1.5rem",
+      padding: "2rem",
       screens: {
         "2xl": "1400px",
       },
@@ -56,11 +55,6 @@ export default {
           DEFAULT: "hsl(var(--brand))",
           foreground: "hsl(var(--brand-foreground))",
         },
-        panel: {
-          DEFAULT: "hsl(var(--panel))",
-          foreground: "hsl(var(--panel-foreground))",
-        },
-        "gold-soft": "hsl(var(--gold-soft))",
         "header-surface": "hsl(var(--header-surface))",
         placeholder: "hsl(var(--placeholder))",
         sidebar: {
@@ -74,20 +68,10 @@ export default {
           ring: "hsl(var(--sidebar-ring))",
         },
       },
-      fontFamily: {
-        sans: ['"IBM Plex Sans"', "system-ui", "sans-serif"],
-        serif: ['"EB Garamond"', "Georgia", "serif"],
-      },
       borderRadius: {
-        sm: "8px",
-        md: "10px",
-        lg: "12px",
-        xl: "16px",
-        "2xl": "20px",
-      },
-      boxShadow: {
-        card: "0 24px 48px -30px hsl(158 55% 20% / 0.22)",
-        panel: "0 34px 70px -42px hsl(158 55% 20% / 0.28)",
+        lg: "var(--radius)",
+        md: "calc(var(--radius) - 2px)",
+        sm: "calc(var(--radius) - 4px)",
       },
       keyframes: {
         "accordion-down": {
@@ -113,5 +97,5 @@ export default {
       },
     },
   },
-  plugins: [tailwindcssAnimate],
+  plugins: [require("tailwindcss-animate")],
 } satisfies Config;

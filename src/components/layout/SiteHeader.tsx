@@ -1,271 +1,280 @@
-import { Search, Heart, Menu, ShoppingBag, User, ShieldCheck, Globe, X } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { ChevronDown, Heart, Menu, Search, ShoppingBag, User, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import logo from "@/assets/logo-header.png";
-import { useCatalogCategories } from "@/hooks/useCatalog";
-import { cn } from "@/lib/utils";
-import { authService } from "@/services/authService";
 import { useShop } from "@/store/shop";
-
-const PRIMARY_LINKS = [
-  { to: "/shop", label: "Shop all" },
-  { to: "/track", label: "Track order" },
-  { to: "/about", label: "About" },
-  { to: "/contact", label: "Contact" },
-];
+import { SUBJECTS } from "@/data/products";
+import { cn } from "@/lib/utils";
 
 export function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [booksOpen, setBooksOpen] = useState(false);
+  const [mobileBooksOpen, setMobileBooksOpen] = useState(false);
   const [query, setQuery] = useState("");
   const navigate = useNavigate();
   const { cartCount, wishlist } = useShop();
-
-  const categoriesQuery = useCatalogCategories();
-  const authQuery = useQuery({
-    queryKey: ["auth", "current-user"],
-    queryFn: authService.getCurrentUser,
-  });
+  const booksRef = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
-    const { data } = authService.onAuthStateChange(() => {
-      authQuery.refetch();
-    });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        setBooksOpen(false);
+      }
+    };
+    const onClick = (e: MouseEvent) => {
+      if (booksRef.current && !booksRef.current.contains(e.target as Node)) setBooksOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onClick);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onClick);
+    };
+  }, []);
 
-    return () => data.subscription.unsubscribe();
-  }, [authQuery]);
-
-  const visibleCategories = useMemo(
-    () => (categoriesQuery.data ?? []).filter((category) => category.count > 0).slice(0, 5),
-    [categoriesQuery.data],
-  );
-
-  const isAdmin = authQuery.data?.role === "admin" || authQuery.data?.role === "super_admin";
-  const accountLabel = authQuery.data?.email ? "My account" : "Sign in";
-
-  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const nextQuery = query.trim();
-    navigate(nextQuery ? `/shop?q=${encodeURIComponent(nextQuery)}` : "/shop");
-    setMenuOpen(false);
+  const submitSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    navigate(`/shop?q=${encodeURIComponent(query)}`);
   };
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     cn(
-      "rounded-full px-3 py-2 text-sm font-medium transition-colors",
-      isActive ? "bg-brand text-brand-foreground" : "text-foreground/72 hover:bg-muted hover:text-foreground",
+      "relative inline-block py-2.5 transition-colors text-sm md:text-[15px]",
+      isActive ? "text-hero-foreground font-semibold" : "text-foreground/80 hover:text-brand",
     );
 
   return (
     <>
-      <div className="border-b border-border bg-brand text-brand-foreground">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2 text-xs md:px-8">
-          <div className="inline-flex items-center gap-2">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Trusted Islamic bookseller with real-time catalog updates</span>
-          </div>
-          <div className="flex items-center gap-4 text-brand-foreground/90">
-            <span className="inline-flex items-center gap-1.5">
-              <Globe className="h-3.5 w-3.5" />
-              India and international delivery
-            </span>
-            <span>{visibleCategories.length || "0"} live shelves</span>
-          </div>
+      {/* Top notice bar */}
+      <div className="bg-brand text-brand-foreground relative z-30">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 sm:px-4 py-2 text-[11px] sm:text-xs md:text-sm">
+          <span className="hidden sm:block w-[80px]" aria-hidden />
+          <p className="flex-1 text-center truncate">International orders may incur customs/import duties</p>
+          <button
+            type="button"
+            className="flex items-center gap-1 rounded-sm px-2 py-0.5 hover:bg-white/10 transition-colors shrink-0"
+            aria-label="Select currency"
+          >
+            <ChevronDown className="h-3 w-3" />
+            <span className="font-medium">INR</span>
+            <span>₹</span>
+          </button>
         </div>
       </div>
 
-      <header className="sticky top-0 z-40 border-b border-border/70 bg-header-surface/95 backdrop-blur">
-        <div className="mx-auto max-w-[1440px] px-4 md:px-8">
-          <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 py-4">
-            <button
-              type="button"
-              onClick={() => setMenuOpen(true)}
-              aria-label="Open menu"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-background text-foreground transition-colors hover:border-brand hover:text-brand md:hidden"
+      <header className="relative z-20 bg-hero border-b border-[hsl(0_0%_0%_/_0.17)]">
+        {/* Top row: hamburger / logo / icons */}
+        <div className="mx-auto max-w-[1440px] grid grid-cols-[auto_1fr_auto] items-center gap-2 sm:gap-4 px-3 sm:px-4 py-2.5 sm:py-3 md:px-8 md:py-4">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Open menu"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-md text-foreground hover:bg-foreground/5 transition-colors"
+          >
+            <Menu className="h-6 w-6" />
+          </button>
+
+          <Link to="/" className="flex justify-center min-w-0" aria-label="Hurayrah Essentials home">
+            <img src={logo} alt="Hurayrah Essentials" className="h-10 sm:h-12 md:h-14 w-auto object-contain" />
+          </Link>
+
+          <div className="flex items-center gap-0.5 sm:gap-1">
+            <Link
+              to="/wishlist"
+              aria-label="Wishlist"
+              className="relative inline-flex h-10 w-10 items-center justify-center rounded-full text-foreground hover:bg-foreground/5 transition-colors"
             >
-              <Menu className="h-5 w-5" />
-            </button>
-
-            <Link to="/" className="flex min-w-0 items-center gap-3" aria-label="Hurayrah Essentials home">
-              <img src={logo} alt="Hurayrah Essentials" className="h-11 w-auto object-contain md:h-14" />
-              <div className="hidden min-w-0 lg:block">
-                <p className="font-serif text-2xl font-semibold tracking-tight text-foreground">Hurayrah Essentials</p>
-                <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Books · Modest essentials · Gifting</p>
-              </div>
-            </Link>
-
-            <div className="flex items-center justify-end gap-1.5 md:gap-2">
-              <Link
-                to="/wishlist"
-                aria-label="Wishlist"
-                className="relative inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-background text-foreground transition-colors hover:border-brand hover:text-brand"
-              >
-                <Heart className="h-5 w-5" />
-                {wishlist.length > 0 && (
-                  <span className="absolute -right-1 -top-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-foreground">
-                    {wishlist.length}
-                  </span>
-                )}
-              </Link>
-
-              <Link
-                to="/cart"
-                aria-label="Cart"
-                className="relative inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-background text-foreground transition-colors hover:border-brand hover:text-brand"
-              >
-                <ShoppingBag className="h-5 w-5" />
-                <span className="absolute -right-1 -top-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-semibold text-brand-foreground">
-                  {cartCount}
+              <Heart className="h-5 w-5" />
+              {wishlist.length > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 h-4 min-w-[16px] px-1 grid place-items-center rounded-full bg-brand text-brand-foreground text-[10px] font-semibold">
+                  {wishlist.length}
                 </span>
-              </Link>
-
-              <Link
-                to="/account"
-                className="hidden items-center gap-2 rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:border-brand hover:text-brand md:inline-flex"
-              >
-                <User className="h-4 w-4" />
-                {accountLabel}
-              </Link>
-
-              {isAdmin && (
-                <Link
-                  to="/admin"
-                  className="hidden items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-brand-foreground md:inline-flex"
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                  Admin
-                </Link>
               )}
-            </div>
-          </div>
-
-          <div className="grid gap-4 border-t border-border/70 py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-            <form onSubmit={submitSearch} className="min-w-0">
-              <label className="flex items-center gap-3 rounded-2xl border border-border bg-background px-4 py-3 shadow-sm transition-colors focus-within:border-brand">
-                <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search books, authors, or essentials"
-                  className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-                  aria-label="Search products"
-                />
-              </label>
-            </form>
-
-            <nav className="hidden overflow-x-auto md:block">
-              <ul className="flex items-center gap-1.5">
-                {PRIMARY_LINKS.map((item) => (
-                  <li key={item.to}>
-                    <NavLink to={item.to} className={navLinkClass} end={item.to === "/shop"}>
-                      {item.label}
-                    </NavLink>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          </div>
-
-          <div className="hidden border-t border-border/70 py-3 md:block">
-            <div className="flex flex-wrap items-center gap-2">
-              {visibleCategories.map((category) => (
-                <Link
-                  key={category.key}
-                  to={`/category/${category.key}`}
-                  className="rounded-full border border-border bg-background px-3 py-1.5 text-sm text-foreground transition-colors hover:border-brand hover:text-brand"
-                >
-                  {category.label}
-                  <span className="ml-2 text-xs tabular-nums text-muted-foreground">{category.count}</span>
-                </Link>
-              ))}
-            </div>
+            </Link>
+            <Link
+              to="/account"
+              aria-label="Account"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-foreground hover:bg-foreground/5 transition-colors"
+            >
+              <User className="h-5 w-5" />
+            </Link>
+            <Link
+              to="/cart"
+              aria-label="Cart"
+              className="relative inline-flex h-10 w-10 md:h-11 md:w-11 items-center justify-center rounded-full text-foreground hover:bg-foreground/5 transition-colors"
+            >
+              <ShoppingBag className="h-5 w-5 md:h-6 md:w-6" />
+              <span className="absolute -top-0.5 -right-0.5 h-4 min-w-[16px] px-1 grid place-items-center rounded-full bg-brand text-brand-foreground text-[10px] font-semibold">
+                {cartCount}
+              </span>
+            </Link>
           </div>
         </div>
+
+        {/* Search */}
+        <form onSubmit={submitSearch} className="mx-auto max-w-[1440px] px-3 sm:px-4 md:px-8 pb-2.5 sm:pb-3 md:pb-4">
+          <label className="mx-auto flex items-center gap-2 rounded-xl bg-header-surface border-2 border-[hsl(220_18%_85%)] px-3 py-2 sm:py-2.5 md:py-3 max-w-[640px] focus-within:border-brand transition-colors">
+            <Search className="h-4 w-4 md:h-5 md:w-5 text-muted-foreground shrink-0" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search products..."
+              className="bg-transparent flex-1 min-w-0 text-sm md:text-base outline-none placeholder:text-[hsl(225_8%_45%)]"
+              aria-label="Search products"
+            />
+          </label>
+        </form>
+
+        {/* Nav: scrollable on small screens, centered on md+ */}
+        <nav className="mx-auto max-w-[1440px] px-3 sm:px-4 md:px-8">
+          <ul className="flex md:justify-center items-center gap-4 sm:gap-6 md:gap-9 overflow-x-auto no-scrollbar -mx-1 px-1">
+            <li className="shrink-0">
+              <NavLink to="/shop" className={navLinkClass} end>
+                Shop all
+              </NavLink>
+            </li>
+
+            <li className="shrink-0 relative" ref={booksRef}>
+              <button
+                type="button"
+                onClick={() => setBooksOpen((v) => !v)}
+                className={cn(
+                  "inline-flex items-center gap-1 py-2.5 text-sm md:text-[15px] transition-colors",
+                  booksOpen ? "text-brand" : "text-foreground/80 hover:text-brand",
+                )}
+                aria-haspopup="menu"
+                aria-expanded={booksOpen}
+              >
+                Books
+                <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", booksOpen && "rotate-180")} />
+              </button>
+              {booksOpen && (
+                <div className="absolute top-full left-1/2 -translate-x-1/2 pt-2 z-30">
+                  <div className="min-w-[220px] rounded-xl border border-border bg-background shadow-xl py-2">
+                    <Link
+                      to="/category/books"
+                      onClick={() => setBooksOpen(false)}
+                      className="block px-4 py-2 text-sm font-semibold text-foreground hover:bg-hero/60 hover:text-brand transition-colors"
+                    >
+                      All books
+                    </Link>
+                    <div className="my-1 mx-3 border-t border-border" />
+                    <p className="px-4 pt-1 pb-1 text-[10px] uppercase tracking-wider text-foreground/50">Subjects</p>
+                    {SUBJECTS.map((s) => (
+                      <Link
+                        key={s}
+                        to={`/shop?category=books&subject=${encodeURIComponent(s)}`}
+                        onClick={() => setBooksOpen(false)}
+                        className="block px-4 py-1.5 text-sm text-foreground/80 hover:bg-hero/60 hover:text-brand transition-colors"
+                      >
+                        {s}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </li>
+
+            <li className="shrink-0">
+              <NavLink to="/category/clothes" className={navLinkClass}>Clothes</NavLink>
+            </li>
+            <li className="shrink-0">
+              <NavLink to="/category/essentials" className={navLinkClass}>Essentials</NavLink>
+            </li>
+            <li className="shrink-0">
+              <NavLink to="/category/kufi" className={navLinkClass}>Kufi</NavLink>
+            </li>
+            <li className="shrink-0">
+              <NavLink to="/category/women" className={navLinkClass}>Women</NavLink>
+            </li>
+            <li className="shrink-0">
+              <NavLink to="/track" className={navLinkClass}>Track order</NavLink>
+            </li>
+          </ul>
+        </nav>
       </header>
 
+      {/* Mobile drawer */}
       {menuOpen && (
-        <div className="fixed inset-0 z-50 bg-foreground/45 backdrop-blur-sm md:hidden" onClick={() => setMenuOpen(false)}>
+        <div
+          className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-sm"
+          onClick={() => setMenuOpen(false)}
+        >
           <aside
-            className="surface-card absolute left-0 top-0 flex h-full w-[88%] max-w-[360px] flex-col gap-6 border-r border-border bg-background p-5"
-            onClick={(event) => event.stopPropagation()}
+            className="absolute left-0 top-0 h-full w-[85%] max-w-[340px] bg-background shadow-xl p-5 flex flex-col gap-1 overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-serif text-2xl font-semibold text-foreground">Hurayrah</p>
-                <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Essentials</p>
-              </div>
+            <div className="flex items-center justify-between mb-2">
+              <span className="font-bold italic text-lg">Menu</span>
               <button
                 type="button"
                 onClick={() => setMenuOpen(false)}
                 aria-label="Close menu"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-background text-foreground"
+                className="h-9 w-9 grid place-items-center rounded-md hover:bg-foreground/5"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
+            <nav className="flex flex-col">
+              <Link to="/shop" onClick={() => setMenuOpen(false)} className="py-3 border-b border-border text-base text-foreground hover:text-brand">
+                Shop all
+              </Link>
 
-            <form onSubmit={submitSearch}>
-              <label className="flex items-center gap-3 rounded-2xl border border-border bg-background px-4 py-3">
-                <Search className="h-4 w-4 text-muted-foreground" />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search the catalog"
-                  className="w-full bg-transparent text-sm outline-none"
-                  aria-label="Search products"
-                />
-              </label>
-            </form>
+              <button
+                type="button"
+                onClick={() => setMobileBooksOpen((v) => !v)}
+                className="flex items-center justify-between py-3 border-b border-border text-base text-foreground hover:text-brand"
+                aria-expanded={mobileBooksOpen}
+              >
+                Books
+                <ChevronDown className={cn("h-4 w-4 transition-transform", mobileBooksOpen && "rotate-180")} />
+              </button>
+              {mobileBooksOpen && (
+                <div className="flex flex-col bg-hero/40 border-b border-border">
+                  <Link
+                    to="/category/books"
+                    onClick={() => setMenuOpen(false)}
+                    className="py-2.5 pl-4 text-sm font-semibold text-foreground hover:text-brand"
+                  >
+                    All books
+                  </Link>
+                  {SUBJECTS.map((s) => (
+                    <Link
+                      key={s}
+                      to={`/shop?category=books&subject=${encodeURIComponent(s)}`}
+                      onClick={() => setMenuOpen(false)}
+                      className="py-2 pl-6 text-sm text-foreground/75 hover:text-brand"
+                    >
+                      {s}
+                    </Link>
+                  ))}
+                </div>
+              )}
 
-            <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-accent">Browse</p>
-              <div className="grid gap-2">
-                {PRIMARY_LINKS.map((item) => (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    onClick={() => setMenuOpen(false)}
-                    className="rounded-xl border border-border bg-background px-4 py-3 text-sm font-medium text-foreground"
-                  >
-                    {item.label}
-                  </Link>
-                ))}
-                <Link
-                  to="/account"
-                  onClick={() => setMenuOpen(false)}
-                  className="rounded-xl border border-border bg-background px-4 py-3 text-sm font-medium text-foreground"
-                >
-                  {accountLabel}
-                </Link>
-                {isAdmin && (
-                  <Link
-                    to="/admin"
-                    onClick={() => setMenuOpen(false)}
-                    className="rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-brand-foreground"
-                  >
-                    Admin workspace
-                  </Link>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-accent">Live shelves</p>
-              <div className="flex flex-wrap gap-2">
-                {visibleCategories.map((category) => (
-                  <Link
-                    key={category.key}
-                    to={`/category/${category.key}`}
-                    onClick={() => setMenuOpen(false)}
-                    className="rounded-full border border-border bg-muted px-3 py-1.5 text-sm text-foreground"
-                  >
-                    {category.label}
-                  </Link>
-                ))}
-              </div>
-            </div>
+              <Link to="/category/clothes" onClick={() => setMenuOpen(false)} className="py-3 border-b border-border text-base text-foreground hover:text-brand">
+                Clothes
+              </Link>
+              <Link to="/category/essentials" onClick={() => setMenuOpen(false)} className="py-3 border-b border-border text-base text-foreground hover:text-brand">
+                Essentials
+              </Link>
+              <Link to="/category/kufi" onClick={() => setMenuOpen(false)} className="py-3 border-b border-border text-base text-foreground hover:text-brand">
+                Kufi
+              </Link>
+              <Link to="/category/women" onClick={() => setMenuOpen(false)} className="py-3 border-b border-border text-base text-foreground hover:text-brand">
+                Women
+              </Link>
+              <Link to="/track" onClick={() => setMenuOpen(false)} className="py-3 border-b border-border text-base text-foreground hover:text-brand">
+                Track order
+              </Link>
+              <Link to="/account" onClick={() => setMenuOpen(false)} className="py-3 border-b border-border text-base text-foreground hover:text-brand">
+                Account
+              </Link>
+              <Link to="/wishlist" onClick={() => setMenuOpen(false)} className="py-3 border-b border-border text-base text-foreground hover:text-brand">
+                Wishlist
+              </Link>
+            </nav>
           </aside>
         </div>
       )}
