@@ -3,7 +3,7 @@ import { useSearchParams, Link } from "react-router-dom";
 import { ChevronRight, SlidersHorizontal, Star, X } from "lucide-react";
 import { SiteLayout } from "@/components/layout/SiteLayout";
 import { ProductCard } from "@/components/shop/ProductCard";
-import { CATEGORIES, SUBJECTS, productPrice, type CategoryKey } from "@/data/products";
+import { CATEGORIES, SUBJECTS, TOP_LEVEL_CATEGORIES, productPrice, type CategoryKey } from "@/data/products";
 import { listActiveProducts, type Product } from "@/services/productService";
 import { cn } from "@/lib/utils";
 
@@ -78,10 +78,27 @@ const Shop = () => {
           Array.isArray(p.tags) &&
           p.tags.some((t) => (t ?? "").toLowerCase() === subject.toLowerCase()),
       );
-    if (q)
-      list = list.filter((p) =>
-        `${p.name} ${p.author ?? ""}`.toLowerCase().includes(q),
-      );
+    if (q) {
+      list = list.filter((p) => {
+        const tags = Array.isArray(p.tags) ? p.tags : [];
+        const haystack = [
+          p.name,
+          p.author,
+          p.short_description,
+          p.description,
+          p.publisher,
+          p.isbn,
+          p.category,
+          p.binding,
+          p.language,
+          ...tags,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(q);
+      });
+    }
     list = list.filter(
       (p) => productPrice(p) <= maxPrice && (p.rating ?? 0) >= minRating,
     );
@@ -257,7 +274,7 @@ const Shop = () => {
             >
               All
             </button>
-            {CATEGORIES.map((c) => (
+            {TOP_LEVEL_CATEGORIES.map((c) => (
               <button
                 key={c.key}
                 onClick={() => setCategory(c.key)}

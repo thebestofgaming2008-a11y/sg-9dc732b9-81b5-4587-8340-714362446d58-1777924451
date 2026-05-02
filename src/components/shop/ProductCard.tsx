@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Heart, ShoppingBag } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useShop } from "@/store/shop";
@@ -12,10 +13,12 @@ interface Props {
 
 export function ProductCard({ product, className }: Props) {
   const { toggleWishlist, isWishlisted, addToCart } = useShop();
+  const [imgError, setImgError] = useState(false);
   const wished = isWishlisted(product.id);
   const price = productPrice(product);
   const compareAt = productCompareAt(product);
   const image = productImage(product);
+  const showImage = !!image && !imgError;
   const link = `/product/${product.slug ?? product.id}`;
 
   const onAdd = (e: React.MouseEvent) => {
@@ -34,15 +37,16 @@ export function ProductCard({ product, className }: Props) {
     <article className={cn("group", className)}>
       <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-placeholder shadow-sm group-hover:shadow-lg transition-shadow">
         <Link to={link} className="absolute inset-0 z-10" aria-label={product.name} />
-        {image ? (
+        {showImage ? (
           <img
-            src={image}
+            src={image as string}
             alt={product.name}
             loading="lazy"
+            onError={() => setImgError(true)}
             className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : (
-          <div className="absolute inset-0 grid place-items-center text-foreground/25 text-xs">
+          <div className="absolute inset-0 grid place-items-center bg-hero/40 text-foreground/35 text-xs font-medium tracking-wide">
             No image
           </div>
         )}

@@ -38,12 +38,14 @@ const ProductDetail = () => {
   const [loading, setLoading] = useState(true);
   const [qty, setQty] = useState(1);
   const [activeImage, setActiveImage] = useState(0);
+  const [mainImgError, setMainImgError] = useState(false);
 
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
     setLoading(true);
     setActiveImage(0);
+    setMainImgError(false);
     (async () => {
       let p = await getProductBySlug(id);
       if (!p) p = await getProductById(id);
@@ -135,15 +137,16 @@ const ProductDetail = () => {
         <div className="grid md:grid-cols-2 gap-8 md:gap-12">
           <div className="space-y-3">
             <div className="aspect-square rounded-2xl bg-placeholder shadow-sm overflow-hidden">
-              {main ? (
+              {main && !mainImgError ? (
                 <img
                   src={main}
                   alt={product.name}
+                  onError={() => setMainImgError(true)}
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="h-full w-full grid place-items-center text-foreground/25 text-sm">
-                  No image
+                <div className="h-full w-full grid place-items-center bg-hero/40 text-foreground/35 text-sm font-medium">
+                  No image available
                 </div>
               )}
             </div>
