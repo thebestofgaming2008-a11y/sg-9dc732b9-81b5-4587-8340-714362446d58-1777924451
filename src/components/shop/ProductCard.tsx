@@ -41,7 +41,13 @@ export function ProductCard({ product, className }: Props) {
           type="button"
           onClick={(e) => {
             e.preventDefault();
-            addToCart(product.id);
+            addToCart({
+              id: product.id,
+              name: product.title,
+              price: product.price,
+              image: null,
+              slug: undefined,
+            });
           }}
           className="absolute inset-x-3 bottom-3 inline-flex items-center justify-center gap-2 rounded-md bg-brand text-brand-foreground text-xs md:text-sm font-semibold py-2.5 shadow-lg opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all"
         >

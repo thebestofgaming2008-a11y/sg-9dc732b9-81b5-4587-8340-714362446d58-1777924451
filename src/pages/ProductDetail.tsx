@@ -102,7 +102,18 @@ const ProductDetail = () => {
 
             <div className="mt-6 flex flex-col sm:flex-row gap-3">
               <button
-                onClick={() => addToCart(product.id, qty)}
+                onClick={() =>
+                  addToCart(
+                    {
+                      id: product.id,
+                      name: product.title,
+                      price: product.price,
+                      image: null,
+                      slug: undefined,
+                    },
+                    qty,
+                  )
+                }
                 className="group flex-1 inline-flex items-center justify-center gap-2 rounded-md bg-brand text-brand-foreground font-semibold text-base px-6 py-3.5 hover:opacity-95 transition-opacity"
               >
                 <ShoppingBag className="h-5 w-5" />
