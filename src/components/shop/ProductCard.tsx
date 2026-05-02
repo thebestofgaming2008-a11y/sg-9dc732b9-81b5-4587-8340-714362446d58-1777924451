@@ -1,7 +1,8 @@
 import { Heart, ShoppingBag } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useShop } from "@/store/shop";
-import { type Product, formatPrice } from "@/data/products";
+import type { Product } from "@/services/productService";
+import { formatPrice, productImage, productPrice, productCompareAt } from "@/data/products";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -12,13 +13,41 @@ interface Props {
 export function ProductCard({ product, className }: Props) {
   const { toggleWishlist, isWishlisted, addToCart } = useShop();
   const wished = isWishlisted(product.id);
+  const price = productPrice(product);
+  const compareAt = productCompareAt(product);
+  const image = productImage(product);
+  const link = `/product/${product.slug ?? product.id}`;
+
+  const onAdd = (e: React.MouseEvent) => {
+    e.preventDefault();
+    addToCart({
+      id: product.id,
+      name: product.name,
+      price,
+      priceInr: product.price_inr,
+      image,
+      slug: product.slug ?? undefined,
+    });
+  };
 
   return (
     <article className={cn("group", className)}>
       <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-placeholder shadow-sm group-hover:shadow-lg transition-shadow">
-        <Link to={`/product/${product.id}`} className="absolute inset-0" aria-label={product.title} />
+        <Link to={link} className="absolute inset-0 z-10" aria-label={product.name} />
+        {image ? (
+          <img
+            src={image}
+            alt={product.name}
+            loading="lazy"
+            className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+        ) : (
+          <div className="absolute inset-0 grid place-items-center text-foreground/25 text-xs">
+            No image
+          </div>
+        )}
         {product.badge && (
-          <span className="absolute top-3 left-3 rounded-full bg-brand text-brand-foreground text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1">
+          <span className="absolute top-3 left-3 z-20 rounded-full bg-brand text-brand-foreground text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1">
             {product.badge}
           </span>
         )}
@@ -26,46 +55,41 @@ export function ProductCard({ product, className }: Props) {
           type="button"
           onClick={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             toggleWishlist(product.id);
           }}
-          aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
+          aria-label={wished ? "Remove from wishlist" : "Save to wishlist"}
           className={cn(
-            "absolute top-3 right-3 h-9 w-9 grid place-items-center rounded-full bg-background/90 text-foreground hover:bg-background transition-all",
-            wished ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+            "absolute top-3 right-3 z-20 h-9 w-9 grid place-items-center rounded-full bg-background/95 text-foreground shadow-sm hover:bg-background transition-all",
+            wished ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
           )}
         >
           <Heart className={cn("h-4 w-4", wished && "fill-current text-brand")} />
         </button>
-
         <button
           type="button"
-          onClick={(e) => {
-            e.preventDefault();
-            addToCart({
-              id: product.id,
-              name: product.title,
-              price: product.price,
-              image: null,
-              slug: undefined,
-            });
-          }}
-          className="absolute inset-x-3 bottom-3 inline-flex items-center justify-center gap-2 rounded-md bg-brand text-brand-foreground text-xs md:text-sm font-semibold py-2.5 shadow-lg opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all"
+          onClick={onAdd}
+          className="absolute inset-x-3 bottom-3 z-20 inline-flex items-center justify-center gap-2 rounded-md bg-brand text-brand-foreground text-xs md:text-sm font-semibold py-2.5 shadow-lg opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 transition-all"
         >
           <ShoppingBag className="h-4 w-4" />
           Add to cart
         </button>
       </div>
       <div className="mt-3">
-        <Link to={`/product/${product.id}`} className="block">
+        <Link to={link}>
           <h3 className="text-sm md:text-base text-foreground font-medium line-clamp-1 hover:text-brand transition-colors">
-            {product.title}
+            {product.name}
           </h3>
         </Link>
-        <p className="text-xs md:text-sm text-foreground/60 line-clamp-1">{product.author}</p>
+        {product.author && (
+          <p className="text-xs md:text-sm text-foreground/60 line-clamp-1">{product.author}</p>
+        )}
         <div className="mt-1 flex items-baseline gap-2">
-          <p className="text-sm md:text-base text-hero-foreground font-semibold">{formatPrice(product.price)}</p>
-          {product.compareAt && (
-            <p className="text-xs text-foreground/40 line-through">{formatPrice(product.compareAt)}</p>
+          <p className="text-sm md:text-base text-hero-foreground font-semibold">
+            {formatPrice(price)}
+          </p>
+          {compareAt && (
+            <p className="text-xs text-foreground/40 line-through">{formatPrice(compareAt)}</p>
           )}
         </div>
       </div>
