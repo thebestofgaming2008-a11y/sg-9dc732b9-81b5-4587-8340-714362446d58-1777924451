@@ -3,7 +3,8 @@ import { useSearchParams, Link } from "react-router-dom";
 import { ChevronRight, SlidersHorizontal, Star, X } from "lucide-react";
 import { SiteLayout } from "@/components/layout/SiteLayout";
 import { ProductCard } from "@/components/shop/ProductCard";
-import { CATEGORIES, PRODUCTS, SUBJECTS, type CategoryKey } from "@/data/products";
+import { CATEGORIES, SUBJECTS, productPrice, type CategoryKey } from "@/data/products";
+import { listActiveProducts, type Product } from "@/services/productService";
 import { cn } from "@/lib/utils";
 
 const SORTS = [
@@ -15,7 +16,7 @@ const SORTS = [
 type SortKey = (typeof SORTS)[number]["key"];
 
 const PRICE_MIN = 100;
-const PRICE_MAX = 2500;
+const PRICE_MAX = 5000;
 
 const Shop = () => {
   const [params, setParams] = useSearchParams();
@@ -28,8 +29,21 @@ const Shop = () => {
   const [maxPrice, setMaxPrice] = useState<number>(PRICE_MAX);
   const [minRating, setMinRating] = useState<number>(0);
   const [open, setOpen] = useState(false);
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  // Sync category from URL when nav links change it
+  useEffect(() => {
+    let cancelled = false;
+    listActiveProducts().then((data) => {
+      if (cancelled) return;
+      setAllProducts(data);
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     setCat((params.get("category") as CategoryKey | null) ?? null);
   }, [params]);
@@ -55,17 +69,27 @@ const Shop = () => {
     setParams(new URLSearchParams(), { replace: true });
   };
 
-  const products = useMemo(() => {
-    let list = [...PRODUCTS];
+  const filtered = useMemo(() => {
+    let list = [...allProducts];
     if (cat) list = list.filter((p) => p.category === cat);
-    if (subject) list = list.filter((p) => p.subject === subject);
-    if (q) list = list.filter((p) => `${p.title} ${p.author}`.toLowerCase().includes(q));
-    list = list.filter((p) => p.price <= maxPrice && p.rating >= minRating);
-    if (sort === "price-asc") list.sort((a, b) => a.price - b.price);
-    if (sort === "price-desc") list.sort((a, b) => b.price - a.price);
-    if (sort === "rating") list.sort((a, b) => b.rating - a.rating);
+    if (subject)
+      list = list.filter(
+        (p) =>
+          Array.isArray(p.tags) &&
+          p.tags.some((t) => (t ?? "").toLowerCase() === subject.toLowerCase()),
+      );
+    if (q)
+      list = list.filter((p) =>
+        `${p.name} ${p.author ?? ""}`.toLowerCase().includes(q),
+      );
+    list = list.filter(
+      (p) => productPrice(p) <= maxPrice && (p.rating ?? 0) >= minRating,
+    );
+    if (sort === "price-asc") list.sort((a, b) => productPrice(a) - productPrice(b));
+    else if (sort === "price-desc") list.sort((a, b) => productPrice(b) - productPrice(a));
+    else if (sort === "rating") list.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
     return list;
-  }, [cat, subject, q, maxPrice, minRating, sort]);
+  }, [allProducts, cat, subject, q, maxPrice, minRating, sort]);
 
   const activeFilterCount =
     (cat ? 1 : 0) + (subject ? 1 : 0) + (maxPrice < PRICE_MAX ? 1 : 0) + (minRating > 0 ? 1 : 0);
@@ -73,9 +97,9 @@ const Shop = () => {
   const Filters = (
     <div className="space-y-7">
       <div>
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-xs uppercase tracking-wider text-foreground/50 font-semibold">Category</h3>
-        </div>
+        <h3 className="text-xs uppercase tracking-wider text-foreground/50 font-semibold mb-3">
+          Category
+        </h3>
         <div className="flex flex-col gap-1">
           <button
             onClick={() => setCategory(null)}
@@ -85,17 +109,19 @@ const Shop = () => {
             )}
           >
             <span>All products</span>
-            <span className="text-xs opacity-70">{PRODUCTS.length}</span>
+            <span className="text-xs opacity-70">{allProducts.length}</span>
           </button>
           {CATEGORIES.map((c) => {
-            const count = PRODUCTS.filter((p) => p.category === c.key).length;
+            const count = allProducts.filter((p) => p.category === c.key).length;
             return (
               <button
                 key={c.key}
                 onClick={() => setCategory(c.key)}
                 className={cn(
                   "flex items-center justify-between text-left text-sm rounded-md px-2.5 py-2 transition-colors",
-                  cat === c.key ? "bg-brand text-brand-foreground" : "text-foreground/75 hover:bg-hero/60",
+                  cat === c.key
+                    ? "bg-brand text-brand-foreground"
+                    : "text-foreground/75 hover:bg-hero/60",
                 )}
               >
                 <span>{c.label}</span>
@@ -107,7 +133,9 @@ const Shop = () => {
       </div>
 
       <div>
-        <h3 className="text-xs uppercase tracking-wider text-foreground/50 font-semibold mb-3">Max price</h3>
+        <h3 className="text-xs uppercase tracking-wider text-foreground/50 font-semibold mb-3">
+          Max price
+        </h3>
         <input
           type="range"
           min={PRICE_MIN}
@@ -119,12 +147,16 @@ const Shop = () => {
         />
         <div className="flex justify-between text-xs text-foreground/60 mt-1.5">
           <span>₹{PRICE_MIN}</span>
-          <span className="font-semibold text-foreground">Up to ₹{maxPrice.toLocaleString()}</span>
+          <span className="font-semibold text-foreground">
+            Up to ₹{maxPrice.toLocaleString("en-IN")}
+          </span>
         </div>
       </div>
 
       <div>
-        <h3 className="text-xs uppercase tracking-wider text-foreground/50 font-semibold mb-3">Rating</h3>
+        <h3 className="text-xs uppercase tracking-wider text-foreground/50 font-semibold mb-3">
+          Rating
+        </h3>
         <div className="flex flex-col gap-1">
           {[0, 4, 4.5, 4.8].map((r) => (
             <button
@@ -132,10 +164,17 @@ const Shop = () => {
               onClick={() => setMinRating(r)}
               className={cn(
                 "flex items-center gap-2 text-sm rounded-md px-2.5 py-1.5 transition-colors",
-                minRating === r ? "bg-hero text-hero-foreground" : "text-foreground/75 hover:bg-hero/60",
+                minRating === r
+                  ? "bg-hero text-hero-foreground"
+                  : "text-foreground/75 hover:bg-hero/60",
               )}
             >
-              <Star className={cn("h-3.5 w-3.5", r > 0 ? "fill-brand text-brand" : "text-foreground/40")} />
+              <Star
+                className={cn(
+                  "h-3.5 w-3.5",
+                  r > 0 ? "fill-brand text-brand" : "text-foreground/40",
+                )}
+              />
               {r === 0 ? "All ratings" : `${r}+ stars`}
             </button>
           ))}
@@ -143,7 +182,9 @@ const Shop = () => {
       </div>
 
       <div>
-        <h3 className="text-xs uppercase tracking-wider text-foreground/50 font-semibold mb-3">Subjects</h3>
+        <h3 className="text-xs uppercase tracking-wider text-foreground/50 font-semibold mb-3">
+          Subjects
+        </h3>
         <div className="flex flex-wrap gap-1.5">
           {SUBJECTS.map((s) => (
             <Link
@@ -177,11 +218,12 @@ const Shop = () => {
 
   return (
     <SiteLayout>
-      {/* Hero */}
       <section className="bg-hero/70 border-b border-border">
         <div className="mx-auto max-w-[1440px] px-4 md:px-8 py-8 md:py-14">
           <nav className="flex items-center gap-1.5 text-xs text-foreground/55 mb-3">
-            <Link to="/" className="hover:text-brand">Home</Link>
+            <Link to="/" className="hover:text-brand">
+              Home
+            </Link>
             <ChevronRight className="h-3 w-3" />
             <span className="text-foreground/80">Shop</span>
             {activeCat && (
@@ -195,12 +237,12 @@ const Shop = () => {
             {activeCat ? activeCat.label : "The full collection"}
           </h1>
           <p className="mt-2 max-w-xl text-foreground/65 text-sm md:text-base">
-            {activeCat?.blurb ?? "Books, clothing and everyday essentials — thoughtfully chosen for the seeker."}
+            {activeCat?.blurb ??
+              "Books, clothing and everyday essentials — thoughtfully chosen for the seeker."}
           </p>
         </div>
       </section>
 
-      {/* Category rail */}
       <section className="border-b border-border bg-background">
         <div className="mx-auto max-w-[1440px] px-4 md:px-8 py-5">
           <div className="flex gap-3 overflow-x-auto no-scrollbar -mx-1 px-1">
@@ -208,7 +250,9 @@ const Shop = () => {
               onClick={() => setCategory(null)}
               className={cn(
                 "shrink-0 rounded-full border px-4 py-2 text-sm transition-colors",
-                cat === null ? "bg-brand text-brand-foreground border-brand" : "border-border text-foreground/75 hover:border-brand hover:text-brand",
+                cat === null
+                  ? "bg-brand text-brand-foreground border-brand"
+                  : "border-border text-foreground/75 hover:border-brand hover:text-brand",
               )}
             >
               All
@@ -219,7 +263,9 @@ const Shop = () => {
                 onClick={() => setCategory(c.key)}
                 className={cn(
                   "shrink-0 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition-colors",
-                  cat === c.key ? "bg-brand text-brand-foreground border-brand" : "border-border text-foreground/75 hover:border-brand hover:text-brand",
+                  cat === c.key
+                    ? "bg-brand text-brand-foreground border-brand"
+                    : "border-border text-foreground/75 hover:border-brand hover:text-brand",
                 )}
               >
                 <c.Icon className="h-3.5 w-3.5" />
@@ -230,7 +276,6 @@ const Shop = () => {
         </div>
       </section>
 
-      {/* Main */}
       <div className="mx-auto max-w-[1440px] px-4 md:px-8 py-8 md:py-12">
         <div className="grid md:grid-cols-[240px_1fr] gap-8 lg:gap-12">
           <aside className="hidden md:block">
@@ -238,25 +283,28 @@ const Shop = () => {
           </aside>
 
           <div>
-            {/* Toolbar */}
             <div className="flex flex-wrap items-center gap-3 mb-5">
               <p className="text-sm text-foreground/65">
-                <span className="font-semibold text-foreground">{products.length}</span>{" "}
-                product{products.length === 1 ? "" : "s"}
-                {q && <span className="ml-1">for “{q}”</span>}
+                <span className="font-semibold text-foreground">{filtered.length}</span> product
+                {filtered.length === 1 ? "" : "s"}
+                {q && <span className="ml-1">for "{q}"</span>}
               </p>
 
               <div className="flex flex-wrap items-center gap-2">
                 {subject && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 text-brand px-2.5 py-1 text-xs font-medium">
                     {subject}
-                    <button onClick={clearSubject} aria-label="Clear subject"><X className="h-3 w-3" /></button>
+                    <button onClick={clearSubject} aria-label="Clear subject">
+                      <X className="h-3 w-3" />
+                    </button>
                   </span>
                 )}
                 {cat && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-hero text-hero-foreground px-2.5 py-1 text-xs font-medium">
                     {CATEGORIES.find((c) => c.key === cat)?.label}
-                    <button onClick={() => setCategory(null)} aria-label="Clear category"><X className="h-3 w-3" /></button>
+                    <button onClick={() => setCategory(null)} aria-label="Clear category">
+                      <X className="h-3 w-3" />
+                    </button>
                   </span>
                 )}
               </div>
@@ -280,15 +328,30 @@ const Shop = () => {
                   className="text-sm rounded-md border border-border bg-background px-3 py-2 focus:outline-none focus:border-brand"
                 >
                   {SORTS.map((s) => (
-                    <option key={s.key} value={s.key}>Sort: {s.label}</option>
+                    <option key={s.key} value={s.key}>
+                      Sort: {s.label}
+                    </option>
                   ))}
                 </select>
               </div>
             </div>
 
-            {products.length === 0 ? (
+            {loading ? (
+              <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="aspect-[2/3] rounded-lg bg-hero/40 animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : filtered.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border p-12 text-center">
-                <p className="text-foreground/70 mb-3">No products match your filters.</p>
+                <p className="text-foreground/70 mb-3">
+                  {allProducts.length === 0
+                    ? "No products yet — your shop is ready for its first listing."
+                    : "No products match your filters."}
+                </p>
                 <button
                   onClick={clearAll}
                   className="inline-flex items-center rounded-md bg-brand text-brand-foreground text-sm font-semibold px-4 py-2 hover:opacity-90 transition-opacity"
@@ -298,7 +361,7 @@ const Shop = () => {
               </div>
             ) : (
               <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
-                {products.map((p) => (
+                {filtered.map((p) => (
                   <ProductCard key={p.id} product={p} />
                 ))}
               </div>
@@ -307,16 +370,21 @@ const Shop = () => {
         </div>
       </div>
 
-      {/* Mobile filter drawer */}
       {open && (
-        <div className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-sm md:hidden" onClick={() => setOpen(false)}>
+        <div
+          className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-sm md:hidden"
+          onClick={() => setOpen(false)}
+        >
           <aside
             className="absolute right-0 top-0 h-full w-[88%] max-w-[340px] bg-background p-5 overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-semibold text-lg">Filters</h2>
-              <button onClick={() => setOpen(false)} className="h-9 w-9 grid place-items-center rounded-md hover:bg-foreground/5">
+              <button
+                onClick={() => setOpen(false)}
+                className="h-9 w-9 grid place-items-center rounded-md hover:bg-foreground/5"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -325,7 +393,7 @@ const Shop = () => {
               onClick={() => setOpen(false)}
               className="mt-6 w-full rounded-md bg-brand text-brand-foreground py-2.5 text-sm font-semibold"
             >
-              Show {products.length} result{products.length === 1 ? "" : "s"}
+              Show {filtered.length} result{filtered.length === 1 ? "" : "s"}
             </button>
           </aside>
         </div>

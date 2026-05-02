@@ -1,39 +1,85 @@
+import { useEffect, useState } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { SiteLayout } from "@/components/layout/SiteLayout";
 import { ProductCard } from "@/components/shop/ProductCard";
-import { CATEGORIES, productsByCategory, type CategoryKey } from "@/data/products";
+import { CATEGORIES, type CategoryKey } from "@/data/products";
+import { listByCategory, type Product } from "@/services/productService";
 
-const VALID: CategoryKey[] = ["books", "clothes", "essentials", "kufi", "women"];
+const VALID: CategoryKey[] = ["books", "clothes", "essentials"];
 
 const Category = () => {
   const { key } = useParams<{ key: string }>();
-  if (!key || !VALID.includes(key as CategoryKey)) return <Navigate to="/shop" replace />;
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const isValid = !!key && (VALID as string[]).includes(key);
 
-  const meta = CATEGORIES.find((c) => c.key === key)!;
-  const products = productsByCategory(key as CategoryKey);
+  useEffect(() => {
+    if (!isValid || !key) return;
+    let cancelled = false;
+    setLoading(true);
+    listByCategory(key).then((data) => {
+      if (cancelled) return;
+      setProducts(data);
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [key, isValid]);
+
+  if (!isValid) return <Navigate to="/shop" replace />;
+  const meta = CATEGORIES.find((c) => c.key === (key as CategoryKey))!;
 
   return (
     <SiteLayout>
-      {/* Hero */}
       <section className="bg-hero border-b border-border">
         <div className="mx-auto max-w-[1440px] px-4 md:px-8 py-12 md:py-16 text-center">
-          <p className="text-xs md:text-sm font-semibold uppercase tracking-[0.18em] text-brand">Collection</p>
+          <p className="text-xs md:text-sm font-semibold uppercase tracking-[0.18em] text-brand">
+            Collection
+          </p>
           <h1 className="mt-2 text-foreground italic font-bold tracking-tight text-3xl md:text-5xl lg:text-6xl">
             {meta.label}
           </h1>
-          <p className="mt-3 text-foreground/65 text-sm md:text-lg max-w-2xl mx-auto">{meta.blurb}</p>
-          <p className="mt-2 text-xs text-foreground/50">{products.length} products</p>
+          <p className="mt-3 text-foreground/65 text-sm md:text-lg max-w-2xl mx-auto">
+            {meta.blurb}
+          </p>
+          <p className="mt-2 text-xs text-foreground/50">
+            {loading ? "Loading…" : `${products.length} products`}
+          </p>
         </div>
       </section>
 
       <section className="bg-background">
         <div className="mx-auto max-w-[1440px] px-4 md:px-8 py-10 md:py-16">
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
-            {products.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
+          {loading ? (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="aspect-[2/3] rounded-lg bg-hero/40 animate-pulse"
+                />
+              ))}
+            </div>
+          ) : products.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border p-12 text-center">
+              <p className="text-foreground/70 mb-3">
+                Nothing in this collection yet.
+              </p>
+              <Link
+                to="/shop"
+                className="inline-flex items-center gap-2 rounded-md bg-brand text-brand-foreground text-sm font-semibold px-4 py-2 hover:opacity-90"
+              >
+                Browse all <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
+              {products.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          )}
 
           <div className="mt-10 flex justify-center">
             <Link
