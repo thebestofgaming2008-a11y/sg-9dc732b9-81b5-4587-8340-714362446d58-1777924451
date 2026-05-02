@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Truck,
@@ -13,13 +14,13 @@ import {
   Scale,
   Heart,
 } from "lucide-react";
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import calligraphyLeft from "@/assets/calligraphy-left.png";
 import calligraphyRight from "@/assets/calligraphy-right.png";
 import { SiteLayout } from "@/components/layout/SiteLayout";
 import { ProductCard } from "@/components/shop/ProductCard";
-import { CATEGORIES, PRODUCTS, productsByCategory, type CategoryKey } from "@/data/products";
+import { CATEGORIES, type CategoryKey } from "@/data/products";
+import { listActiveProducts, type Product } from "@/services/productService";
 
 const GUARANTEES = ["Authentic titles", "Worldwide shipping", "Secure checkout"];
 
@@ -50,17 +51,47 @@ const TESTIMONIALS = [
 const TAB_KEYS: CategoryKey[] = ["books", "clothes", "essentials"];
 
 const Index = () => {
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
   const [activeCat, setActiveCat] = useState<CategoryKey>("books");
-  const activeMeta = CATEGORIES.find((c) => c.key === activeCat)!;
-  const activeProducts = productsByCategory(activeCat);
 
-  const featured = PRODUCTS.slice(0, 4);
-  const kufi = productsByCategory("kufi");
-  const women = productsByCategory("women");
+  useEffect(() => {
+    let cancelled = false;
+    listActiveProducts().then((data) => {
+      if (cancelled) return;
+      setAllProducts(data);
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const activeMeta = CATEGORIES.find((c) => c.key === activeCat)!;
+  const featured = useMemo(
+    () => allProducts.filter((p) => p.is_featured).slice(0, 4),
+    [allProducts],
+  );
+  const bestsellers = useMemo(
+    () => allProducts.filter((p) => p.is_bestseller).slice(0, 8),
+    [allProducts],
+  );
+  const newArrivals = useMemo(
+    () => allProducts.filter((p) => p.is_new_arrival).slice(0, 8),
+    [allProducts],
+  );
+  const activeProducts = useMemo(
+    () => allProducts.filter((p) => p.category === activeCat).slice(0, 12),
+    [allProducts, activeCat],
+  );
+
+  // Fallbacks: if no flagged products yet, show the latest items so sections never look empty
+  const featuredView = featured.length ? featured : allProducts.slice(0, 4);
+  const bestsellersView = bestsellers.length ? bestsellers : allProducts.slice(0, 8);
+  const newArrivalsView = newArrivals.length ? newArrivals : allProducts.slice(0, 8);
 
   return (
     <SiteLayout>
-      {/* Hero */}
       <section className="relative overflow-hidden bg-hero">
         <img
           src={calligraphyLeft}
@@ -122,32 +153,47 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Featured Products */}
       <section id="products" className="bg-hero pb-16 md:pb-24">
         <div className="mx-auto max-w-[1440px] px-4 md:px-8">
           <div className="flex items-end justify-between mb-6 md:mb-10">
             <h2 className="text-foreground tracking-tight text-2xl md:text-3xl lg:text-4xl">
               Featured Products
             </h2>
-            <Link to="/shop" className="group inline-flex items-center gap-1 text-foreground text-sm md:text-base hover:text-brand transition-colors">
+            <Link
+              to="/shop"
+              className="group inline-flex items-center gap-1 text-foreground text-sm md:text-base hover:text-brand transition-colors"
+            >
               View all
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </Link>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
-            {featured.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
+          {loading ? (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="aspect-[2/3] rounded-lg bg-background/40 animate-pulse" />
+              ))}
+            </div>
+          ) : featuredView.length === 0 ? (
+            <p className="text-sm text-foreground/60">
+              No products yet — your shop is ready for its first listing.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+              {featuredView.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Shop by category — tabs */}
       <section id="categories" className="bg-background border-t border-border">
         <div className="mx-auto max-w-[1440px] px-4 md:px-8 py-14 md:py-20">
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6 md:mb-8">
             <div>
-              <h2 className="text-foreground tracking-tight text-2xl md:text-3xl lg:text-4xl">Shop by category</h2>
+              <h2 className="text-foreground tracking-tight text-2xl md:text-3xl lg:text-4xl">
+                Shop by category
+              </h2>
               <p className="mt-2 text-foreground/60 text-sm md:text-base">{activeMeta.blurb}</p>
             </div>
             <div
@@ -166,7 +212,9 @@ const Index = () => {
                     type="button"
                     onClick={() => setActiveCat(key)}
                     className={`px-4 md:px-5 py-2 rounded-full text-sm md:text-base font-medium transition-all ${
-                      active ? "bg-brand text-brand-foreground shadow-sm" : "text-foreground/70 hover:text-foreground"
+                      active
+                        ? "bg-brand text-brand-foreground shadow-sm"
+                        : "text-foreground/70 hover:text-foreground"
                     }`}
                   >
                     {meta.label}
@@ -176,13 +224,23 @@ const Index = () => {
             </div>
           </div>
 
-          <div className="-mx-4 md:-mx-8 px-4 md:px-8 overflow-x-auto pb-3 [scrollbar-width:thin]">
-            <div className="flex gap-4 md:gap-6 min-w-max">
-              {activeProducts.map((p) => (
-                <ProductCard key={p.id} product={p} className="w-[160px] sm:w-[200px] md:w-[240px] shrink-0" />
-              ))}
+          {activeProducts.length === 0 ? (
+            <p className="text-sm text-foreground/55 py-8 text-center">
+              No {activeMeta.label.toLowerCase()} listed yet.
+            </p>
+          ) : (
+            <div className="-mx-4 md:-mx-8 px-4 md:px-8 overflow-x-auto pb-3 [scrollbar-width:thin]">
+              <div className="flex gap-4 md:gap-6 min-w-max">
+                {activeProducts.map((p) => (
+                  <ProductCard
+                    key={p.id}
+                    product={p}
+                    className="w-[160px] sm:w-[200px] md:w-[240px] shrink-0"
+                  />
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="mt-8 flex justify-center">
             <Link
@@ -196,35 +254,36 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Kufi collection */}
       <CollectionSection
-        eyebrow="Crafted with care"
-        title="The Kufi Collection"
-        blurb="Refined caps in linen, cotton and crochet — finishing touches for the everyday."
-        products={kufi}
-        ctaTo="/category/kufi"
-        ctaLabel="Shop all kufi"
+        eyebrow="Customer favourites"
+        title="Bestsellers"
+        blurb="The titles and essentials our community keeps coming back to."
+        products={bestsellersView}
+        ctaTo="/shop"
+        ctaLabel="See all bestsellers"
         bgClass="bg-hero/40"
       />
 
-      {/* Women collection */}
       <CollectionSection
-        eyebrow="For her"
-        title="Women's Essentials"
-        blurb="Modest abayas, hijabs and prayer sets in calm, considered fabrics."
-        products={women}
-        ctaTo="/category/women"
-        ctaLabel="Shop women"
+        eyebrow="Just landed"
+        title="New arrivals"
+        blurb="Fresh off the press and into your library."
+        products={newArrivalsView}
+        ctaTo="/shop"
+        ctaLabel="Browse new arrivals"
         bgClass="bg-background"
       />
 
-      {/* Subjects */}
       <section id="subjects" className="bg-hero/40 border-t border-border">
         <div className="mx-auto max-w-[1440px] px-4 md:px-8 py-16 md:py-24">
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-10 md:mb-14">
             <div className="max-w-xl">
-              <p className="text-xs md:text-sm font-semibold uppercase tracking-[0.18em] text-brand">Browse the library</p>
-              <h2 className="mt-2 text-foreground tracking-tight text-2xl md:text-3xl lg:text-4xl">Choose your subject</h2>
+              <p className="text-xs md:text-sm font-semibold uppercase tracking-[0.18em] text-brand">
+                Browse the library
+              </p>
+              <h2 className="mt-2 text-foreground tracking-tight text-2xl md:text-3xl lg:text-4xl">
+                Choose your subject
+              </h2>
               <p className="mt-3 text-foreground/60 text-sm md:text-base">
                 Start where your heart is drawn — explore titles by field of study.
               </p>
@@ -241,14 +300,16 @@ const Index = () => {
             {SUBJECTS.map(({ name, desc, Icon }) => (
               <Link
                 key={name}
-                to={`/shop?subject=${encodeURIComponent(name)}`}
+                to={`/shop?category=books&subject=${encodeURIComponent(name)}`}
                 className="group relative bg-background p-6 md:p-8 flex flex-col gap-4 hover:bg-hero/60 transition-colors"
               >
                 <span className="h-10 w-10 grid place-items-center rounded-lg border border-border text-brand group-hover:bg-brand group-hover:text-brand-foreground group-hover:border-brand transition-colors">
                   <Icon className="h-5 w-5" />
                 </span>
                 <div>
-                  <h3 className="font-semibold text-foreground text-base md:text-lg tracking-tight">{name}</h3>
+                  <h3 className="font-semibold text-foreground text-base md:text-lg tracking-tight">
+                    {name}
+                  </h3>
                   <p className="mt-1 text-xs md:text-sm text-foreground/55">{desc}</p>
                 </div>
                 <ArrowRight className="absolute top-6 right-6 h-4 w-4 text-foreground/30 group-hover:text-brand group-hover:translate-x-0.5 transition-all" />
@@ -258,7 +319,6 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Guarantees */}
       <section className="bg-background border-t border-border">
         <div className="mx-auto max-w-[1440px] px-4 md:px-8 py-12 md:py-16">
           <div className="grid grid-cols-2 lg:grid-cols-4 divide-y divide-x divide-border lg:divide-y-0 border border-border rounded-2xl overflow-hidden">
@@ -268,7 +328,9 @@ const Index = () => {
                   <Icon className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <h3 className="font-semibold text-foreground text-sm md:text-base tracking-tight">{title}</h3>
+                  <h3 className="font-semibold text-foreground text-sm md:text-base tracking-tight">
+                    {title}
+                  </h3>
                   <p className="mt-0.5 text-xs md:text-sm text-foreground/55 leading-snug">{desc}</p>
                 </div>
               </div>
@@ -277,11 +339,12 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Reviews */}
       <section className="bg-hero/40 border-t border-border">
         <div className="mx-auto max-w-[1440px] px-4 md:px-8 py-16 md:py-24">
           <div className="text-center mb-10 md:mb-14 max-w-2xl mx-auto">
-            <p className="text-xs md:text-sm font-semibold uppercase tracking-[0.18em] text-brand">Kind words</p>
+            <p className="text-xs md:text-sm font-semibold uppercase tracking-[0.18em] text-brand">
+              Kind words
+            </p>
             <h2 className="mt-2 text-foreground tracking-tight text-2xl md:text-3xl lg:text-4xl">
               From our community
             </h2>
@@ -309,7 +372,9 @@ const Index = () => {
             ))}
           </div>
           <div className="mt-12 md:mt-16 flex flex-col items-center gap-3">
-            <p className="text-sm text-foreground/60">More reviews shared by customers on our Instagram stories.</p>
+            <p className="text-sm text-foreground/60">
+              More reviews shared by customers on our Instagram stories.
+            </p>
             <a
               href="https://instagram.com/hurayrahessentials"
               target="_blank"
@@ -339,18 +404,23 @@ function CollectionSection({
   eyebrow: string;
   title: string;
   blurb: string;
-  products: ReturnType<typeof productsByCategory>;
+  products: Product[];
   ctaTo: string;
   ctaLabel: string;
   bgClass: string;
 }) {
+  if (!products.length) return null;
   return (
     <section className={`${bgClass} border-t border-border`}>
       <div className="mx-auto max-w-[1440px] px-4 md:px-8 py-14 md:py-20">
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6 md:mb-10">
           <div>
-            <p className="text-xs md:text-sm font-semibold uppercase tracking-[0.18em] text-brand">{eyebrow}</p>
-            <h2 className="mt-2 text-foreground tracking-tight text-2xl md:text-3xl lg:text-4xl">{title}</h2>
+            <p className="text-xs md:text-sm font-semibold uppercase tracking-[0.18em] text-brand">
+              {eyebrow}
+            </p>
+            <h2 className="mt-2 text-foreground tracking-tight text-2xl md:text-3xl lg:text-4xl">
+              {title}
+            </h2>
             <p className="mt-2 text-foreground/60 text-sm md:text-base max-w-xl">{blurb}</p>
           </div>
           <Link
@@ -364,7 +434,11 @@ function CollectionSection({
         <div className="-mx-4 md:-mx-8 px-4 md:px-8 overflow-x-auto pb-3 [scrollbar-width:thin]">
           <div className="flex gap-4 md:gap-6 min-w-max">
             {products.map((p) => (
-              <ProductCard key={p.id} product={p} className="w-[160px] sm:w-[200px] md:w-[240px] shrink-0" />
+              <ProductCard
+                key={p.id}
+                product={p}
+                className="w-[160px] sm:w-[200px] md:w-[240px] shrink-0"
+              />
             ))}
           </div>
         </div>
