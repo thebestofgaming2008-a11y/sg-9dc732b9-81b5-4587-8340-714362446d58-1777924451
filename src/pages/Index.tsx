@@ -48,7 +48,7 @@ const TESTIMONIALS = [
   { quote: "Modest, comfortable and well-priced — exactly what I was looking for.", name: "Khadija M." },
 ];
 
-const TAB_KEYS: CategoryKey[] = ["books", "clothes", "essentials"];
+const TAB_KEYS: CategoryKey[] = ["books", "clothing", "children"];
 
 const Index = () => {
   const [allProducts, setAllProducts] = useState<Product[]>([]);
@@ -89,6 +89,9 @@ const Index = () => {
   const featuredView = featured.length ? featured : allProducts.slice(0, 4);
   const bestsellersView = bestsellers.length ? bestsellers : allProducts.slice(0, 8);
   const newArrivalsView = newArrivals.length ? newArrivals : allProducts.slice(0, 8);
+
+  // Safety fallback if a category key is not found
+  if (!activeMeta) return null;
 
   return (
     <SiteLayout>
@@ -202,7 +205,8 @@ const Index = () => {
               className="inline-flex self-start md:self-auto rounded-full border border-border bg-hero/40 p-1"
             >
               {TAB_KEYS.map((key) => {
-                const meta = CATEGORIES.find((c) => c.key === key)!;
+                const meta = CATEGORIES.find((c) => c.key === key);
+                if (!meta) return null;
                 const active = key === activeCat;
                 return (
                   <button
